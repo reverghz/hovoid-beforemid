@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B111E">
+<title>BEFORE MIDNIGHT</title>
+<style>
+:root{--navy:#0F1117;--navy2:#08090D;--slate:#1F3559;--steel:#284A73;--red:#A60D0D;--alert:#E60000;--mono:-apple-system-ui-monospaced,ui-monospace,"SF Mono","JetBrains Mono","Courier New",monospace;--text:#E2E8F0;--heat:.15}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--navy);color:var(--text);font:15px/1.5 var(--mono);touch-action:manipulation}
+#sky,#snow,#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#app{position:relative;z-index:2;max-width:440px;height:100vh;height:100dvh;margin:auto;display:flex;flex-direction:column;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom))}
+#hud{display:flex;justify-content:space-between;align-items:center}
+#hud small{display:block;font-size:12px}
+#clock{font:700 32px var(--mono);color:var(--alert);text-shadow:0 0 14px var(--red)}
+#stage{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+#stage>:first-child{margin-top:auto}
+#stage>:last-child{margin-bottom:auto}
+.glass,#msg:not(:empty){background:rgba(24,27,34,.86);border:1px solid var(--steel);border-radius:20px;padding:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+h1{font:400 34px/1.1 var(--mono);letter-spacing:.08em;text-align:center}
+h2{font:400 22px var(--mono);margin-bottom:8px}
+ul{padding-left:18px}
+.btn{min-height:50px;padding:10px 16px;border:1px solid var(--steel);border-radius:18px;background:var(--slate);color:var(--text);font:600 15px var(--mono);cursor:pointer;flex-shrink:0}
+.btn:active{background:var(--steel)}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--text)}
+.ghost{background:transparent;border-color:var(--alert)}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.two{grid-template-columns:1fr 1fr}
+#dialog{min-height:150px;flex-shrink:0;cursor:pointer}
+#dialog b{color:var(--alert)}
+#dialog small{opacity:.6;font-size:12px}
+#line{min-height:72px}
+.portrait{width:100%;max-height:34dvh;flex-shrink:1;animation:breathe 4s ease-in-out infinite}
+.row .portrait{max-height:22dvh}
+.bar{height:8px;background:var(--navy2);border:1px solid var(--steel)}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s linear}
+.term{font-family:var(--mono);text-align:center}
+.pin{font:700 34px var(--mono);letter-spacing:.4em;text-align:center}
+input[type=range]{width:100%;height:44px;accent-color:var(--alert)}
+#scope{width:100%;height:150px;background:var(--navy);border:1px solid var(--steel);flex-shrink:0}
+.node{aspect-ratio:1;border-radius:50%;font-size:20px}
+.node.lit{background:var(--alert);box-shadow:0 0 24px var(--red)}
+#vignette{position:fixed;inset:0;z-index:3;pointer-events:none;box-shadow:inset 0 0 120px 30px var(--red);opacity:var(--heat);animation:pulse 1.6s ease-in-out infinite}
+.flash{animation:shake .4s}
+.flash #vignette{opacity:1;background:rgba(217,4,41,.35)}
+#overlay{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center}
+#overlay.lost{background:#000;animation:glitch .5s steps(2) 3}
+#overlay.final{background:rgba(11,17,30,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:fade 2.5s both}
+.won #vignette{display:none}
+.won #sky{filter:brightness(1.25) hue-rotate(-8deg)}
+@keyframes breathe{50%{transform:translateY(-4px) scale(1.012)}}
+@keyframes pulse{50%{opacity:calc(var(--heat)*.45)}}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@keyframes glitch{30%{transform:translateX(12px);background:#422020}70%{transform:translateX(-12px)}}
+@keyframes fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+#world,#sky{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+#app{pointer-events:none}
+#hud>*,#stage>*,#msg,#pad,#dialog{pointer-events:auto}
+#pad{display:grid;grid-template-columns:1fr 1fr 1fr 1.2fr;gap:6px}
+#pad .btn{padding:8px 2px;font-size:13px;touch-action:none}
+.btn:disabled{opacity:.45}
+.bar,.bar i,#scope,input[type=range]{border-radius:18px}
+.row img{display:block;width:80px;height:128px;margin:0 auto 6px;image-rendering:pixelated}
+.keys,.node{font-size:18px}
+.row:has(.node){width:100%;max-width:270px;align-self:center}
+.pill{text-align:center;border-radius:22px}
+#stage>p.pill{margin-top:0}
+#overlay.lost{background:repeating-linear-gradient(0deg,#422020 0 2px,#08090D 2px 5px)}
+.load h1{font-weight:800}
+.track{position:relative;padding-top:34px}
+.barcat{position:absolute;top:0;left:0;width:48px;height:36px;margin-left:-24px;image-rendering:pixelated;filter:drop-shadow(0 0 2px #E2E8F0)}
+.brief h2{font-weight:800;text-align:center}
+.brief p{min-height:1.5em;margin-bottom:8px;font-size:14px}
+.roam{width:60px;height:45px;flex-shrink:0;image-rendering:pixelated;filter:drop-shadow(0 0 2px #E2E8F0);animation:roam 9s linear infinite}
+@keyframes roam{0%{transform:translateX(0)}48%{transform:translateX(calc(min(100vw,440px) - 90px))}50%{transform:translateX(calc(min(100vw,440px) - 90px)) scaleX(-1)}98%{transform:translateX(0) scaleX(-1)}}
+#end{pointer-events:auto;align-self:flex-end;margin-top:auto}
+#stage>.reward{margin-top:auto}
+.rank{font-size:56px;font-weight:800;color:#FBBF24}
+#overlay{overflow-y:auto;justify-content:safe center;gap:12px}
+#overlay>*{flex-shrink:0}
+.cert{width:100%;max-width:360px;padding:16px;background:#E2E8F0;color:#182030;border:6px double #8A1111;border-radius:22px}
+.cert h1{font-size:26px;font-weight:800;color:#8A1111}
+.cert h2{font-size:16px;font-weight:800}
+.wish{font-weight:800;font-size:28px}
+#overlay.loading{background:#0F1117}
+.load{width:100%;max-width:360px;text-align:center}
+.glass.load{width:100%;max-width:340px;margin-left:auto;margin-right:auto;padding:32px 24px;text-align:center}
+.load h1{font-size:36px;line-height:1.2;margin-bottom:24px}
+.load h2{margin-bottom:24px}
+.load .track{padding-top:44px}
+.load .barcat{margin-left:0}
+.load .bar{height:12px;overflow:hidden}
+.load .num{display:block;margin-top:16px;font-size:28px}
+.load .status{min-height:3em;margin-top:4px;font-size:12px;opacity:.75}
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<canvas id="snow"></canvas>
+<canvas id="fx"></canvas>
+
+<div id="app">
+  <header id="hud" hidden>
+    <div><small id="act">Outpost 09</small><b id="clock">23:55:00</b></div>
+    <button id="hint" class="btn ghost">Encrypted Comms</button>
+  </header>
+  <main id="stage"></main>
+  <p id="msg" role="status"></p>
+  <button class="btn ghost" id="end" hidden>End Game</button>
+  <nav id="pad" hidden><button class="btn" id="goL">Left</button><button class="btn" id="goR">Right</button><button class="btn" id="crouch">Crouch</button><button class="btn" id="use">Interact</button></nav>
+  <section id="dialog" class="glass" hidden>
+    <b id="who"></b>
+    <p id="line"></p>
+    <small>Tap to continue</small>
+  </section>
+</div>
+<div id="vignette"></div>
+<div id="overlay" hidden></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const stage = $('#stage'), dialog = $('#dialog'), overlay = $('#overlay'), hud = $('#hud');
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/* ---------- Audio (all synthesized) ---------- */
+// To use your own files, set a path here, e.g. sigh_fem: 'audio/sigh_fem.mp3'
+const CUSTOM = { act1: null, act2: null, act3: null, blip: null, error: null, chime: null, lock: null, sigh_fem: null, sigh_male: null, launch: null, boom: null };
+let noiseData, ac, out, noiseBuf, ambience = [], loops = [], track;
+
+function initAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  ac = new AC(); ac.resume();
+  out = ac.createDynamicsCompressor(); out.connect(ac.destination);
+  noiseBuf = ac.createBuffer(1, noiseData.length, 44100);
+  noiseBuf.getChannelData(0).set(noiseData);
+}
+function custom(name) {
+  if (!CUSTOM[name]) return false;
+  new Audio(CUSTOM[name]).play().catch(() => {});
+  return true;
+}
+function env(vol, dur, delay = 0, attack = .01) {
+  const g = ac.createGain(), t = ac.currentTime + delay;
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  g.connect(out);
+  return g;
+}
+function tone(f, dur, vol = .1, type = 'sine', delay = 0, end = f, attack) {
+  if (!ac) return;
+  const o = ac.createOscillator(), t = ac.currentTime + delay;
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(end, t + dur);
+  o.connect(env(vol, dur, delay, attack));
+  o.start(t); o.stop(t + dur);
+}
+function noise(dur, vol, f, delay = 0, end = f, type = 'lowpass', attack) {
+  if (!ac) return;
+  const s = ac.createBufferSource(), q = ac.createBiquadFilter(), t = ac.currentTime + delay;
+  s.buffer = noiseBuf; s.loop = true; q.type = type;
+  q.frequency.setValueAtTime(f, t);
+  q.frequency.exponentialRampToValueAtTime(end, t + dur);
+  s.connect(q); q.connect(env(vol, dur, delay, attack));
+  s.start(t); s.stop(t + dur);
+}
+const SFX = {
+  meow() { tone(650, .45, .12, 'triangle', 0, 420, .1); },
+  purr() { for (let i = 0; i < 22; i++) tone(48, .07, .22, 'sawtooth', i * .075, 44); },
+  bark(v = 1) { [0, .22].forEach(d => { tone(340, .12, .14 * v, 'sawtooth', d, 150); noise(.1, .1 * v, 900, d); }); },
+  step() { noise(.09, .07, rand(900, 1500), 0, 400); },
+  blip() { if (custom('blip')) return; const f = rand(850, 1000); tone(f, .03, .04, 'square'); tone(f * 1.2, .03, .03, 'square', .035); },
+  error() { if (!custom('error')) tone(120, .4, .25, 'sawtooth', 0, 70); },
+  chime() { if (!custom('chime')) [523, 659, 784, 1047].forEach((f, i) => tone(f, .4, .12, 'triangle', i * .09)); },
+  lock() { if (custom('lock')) return; noise(.3, .6, 900, 0, 100); [70, 187, 311].forEach(f => tone(f, 1.4, .2, 'square', .05, f * .9)); },
+  sigh(g) {
+    if (custom('sigh_' + g)) return;
+    const fem = g === 'fem';
+    noise(.45, .09, fem ? 1500 : 900, 0, fem ? 2400 : 1500, 'bandpass', .3);
+    noise(1.5, .22, fem ? 2000 : 1100, .55, fem ? 700 : 350, 'bandpass', .2);
+    tone(fem ? 330 : 150, 1.1, .07, 'triangle', .6, fem ? 190 : 90, .2);
+  },
+  launch() { if (custom('launch')) return; tone(rand(300, 500), .8, .04, 'sine', 0, rand(1200, 1800)); },
+  boom(v) {
+    if (custom('boom')) return;
+    noise(1.1, .35 * v, rand(900, 1800), 0, 80); tone(rand(70, 110), .6, .25 * v, 'sine', 0, 35);
+    for (let i = 0; i < 8; i++) noise(.05, .08 * v, 4000, rand(.15, .9), 4000, 'highpass');
+  }
+};
+function stopMusic() {
+  loops.forEach(clearInterval); loops = [];
+  ambience.forEach(n => n.stop()); ambience = [];
+  if (track) { track.pause(); track = null; }
+}
+function music(act) {
+  stopMusic();
+  if (CUSTOM['act' + act]) { track = new Audio(CUSTOM['act' + act]); track.loop = true; track.play().catch(() => {}); return; }
+  if (!ac) return;
+  const every = (ms, fn) => loops.push(setInterval(fn, ms));
+  if (act === 1) {
+    const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
+    s.buffer = noiseBuf; s.loop = true; q.type = 'bandpass'; q.frequency.value = 450; g.gain.value = .12;
+    l.frequency.value = .13; lg.gain.value = 250; l.connect(lg); lg.connect(q.frequency);
+    s.connect(q); q.connect(g); g.connect(out); s.start(); l.start(); ambience = [s, l];
+    every(9000, () => SFX.bark(.25));
+    let n = 0; every(1000, () => tone(n++ % 2 ? 900 : 700, .06, .12, 'triangle', 0, 200));
+  } else if (act === 2) {
+    every(2400, () => tone(55, 2.4, .12, 'sawtooth', 0, 52, .8));
+    every(1200, () => { tone(60, .18, .35, 'sine', 0, 40); tone(55, .18, .25, 'sine', .25, 38); });
+  } else {
+    every(300, () => tone(1400, .03, .08, 'square', 0, 600));
+    every(1600, () => tone(440, .7, .05, 'sawtooth', 0, 330, .2));
+  }
+}
+
+/* ---------- State and helpers ---------- */
+let gender = 'fem', left = 900, act = 0, clockId = null, gen = 0, timers = [], typing = null, lines = [], done = null, full = '', surge = null, mode = 'menu';
+const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+function clearAll() { gen++; timers.forEach(clearTimeout); timers = []; clearInterval(typing); typing = null; lines = []; done = null; clearInterval(surge); P.hold = 0; P.target = null; stage.innerHTML = ''; dialog.hidden = true; $('#msg').textContent = ''; }
+const btn = (label, fn, cls = '') => {
+  const b = document.createElement('button');
+  b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn;
+  return b;
+};
+function view(html, ...buttons) { stage.innerHTML = html; stage.append(...buttons); stage.scrollTop = 0; }
+function fail(text) {
+  SFX.error(); if (navigator.vibrate) navigator.vibrate(120); $('#msg').textContent = text;
+  document.body.classList.remove('flash'); void document.body.offsetWidth; document.body.classList.add('flash');
+  later(() => document.body.classList.remove('flash'), 450);
+}
+
+/* ---------- Dialogue ---------- */
+function say(list, next) {
+  lines = list.slice(); done = next; dialog.hidden = false; nextLine();
+}
+function nextLine() {
+  if (!lines.length) { dialog.hidden = true; const f = done; done = null; if (f) f(); return; }
+  const [who, raw] = lines.shift();
+  const fem = gender === 'fem';
+  full = raw.replace(/\{they\}/g, fem ? 'she' : 'he').replace(/\{their\}/g, fem ? 'her' : 'his');
+  stage.innerHTML = ''; P.hold = 0; P.target = null;
+  $('#who').textContent = who; $('#line').textContent = '';
+  let i = 0, count = 0;
+  typing = setInterval(() => {
+    const c = full[i++];
+    $('#line').textContent = full.slice(0, i);
+    if (c && c !== ' ' && ++count % 3 === 0) SFX.blip();
+    if (i >= full.length) { clearInterval(typing); typing = null; }
+  }, 32);
+}
+function advance() {
+  if (dialog.hidden || !overlay.hidden) return;
+  if (typing) { clearInterval(typing); typing = null; $('#line').textContent = full; } else nextLine();
+}
+document.addEventListener('click', e => { if (!e.target.closest('button,input')) advance(); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button,input')) advance(); });
+
+/* ---------- Semi-pixel art (pre-rendered offscreen) ---------- */
+const world = $('#world'), wc = world.getContext('2d'), art = {};
+const P = { x: 40, dir: 1, crouch: false, hold: 0, target: null, auto: null, sit: false, walk: 0 };
+const make = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); return c; };
+const R = (c, color, x, y, w, h) => { c.fillStyle = color; c.fillRect(x | 0, y | 0, w, h); };
+function voirs(g, pose, f, coat = '#1D2B42', scarf = '#A60D0D') {
+  const body = make(20, 32, c => {
+    const low = pose === 'crouch' ? 7 : pose === 'sit' ? 4 : f === 1 && pose === 'idle' ? 1 : 0;
+    const s = pose === 'walk' ? [3, 1, -3, -1][f] : 0;
+    if (g === 'fem') R(c, '#13161C', 5, 4 + low, 10, 14);
+    if (pose === 'sit') { R(c, '#232730', 8, 24, 10, 4); R(c, '#232730', 15, 26, 3, 6); }
+    else if (pose === 'crouch') { R(c, '#232730', 5, 26, 11, 4); R(c, '#08090D', 4, 29, 5, 3); R(c, '#08090D', 12, 29, 5, 3); }
+    else { R(c, '#232730', 7 - s, 23, 3, 7); R(c, '#232730', 11 + s, 23, 3, 7); R(c, '#08090D', 7 - s, 30, 4, 2); R(c, '#08090D', 11 + s, 30, 4, 2); }
+    R(c, coat, g === 'fem' ? 6 : 5, 13 + low, g === 'fem' ? 9 : 11, pose === 'crouch' ? 8 : 12);
+    R(c, '#284A73', 9, 15 + low, 2, 8);
+    R(c, scarf, 6, 12 + low, 9, 3); R(c, '#C70808', 5, 14 + low, 2, 6);
+    R(c, '#d9a98c', 7, 6 + low, 7, 7); R(c, '#08090D', 12, 8 + low, 1, 2);
+    R(c, g === 'fem' ? '#13161C' : '#2A2F38', 6, 3 + low, 9, 4); R(c, '#13161C', 6, 6 + low, 2, g === 'fem' ? 7 : 3);
+  });
+  const rim = make(20, 32, c => { c.drawImage(body, 0, 0); c.globalCompositeOperation = 'source-in'; R(c, '#E60000', 0, 0, 20, 32); });
+  return make(20, 32, c => { c.drawImage(rim, -1, 0); c.drawImage(body, 0, 0); });
+}
+const pixels = (rows, pal) => make(rows[0].length, rows.length, c => rows.forEach((r, y) => [...r].forEach((p, x) => pal[p] && R(c, pal[p], x, y, 1, 1))));
+function buildSprites() {
+  ['fem', 'male'].forEach(g => art[g] = { idle: [0, 1].map(f => voirs(g, 'idle', f)), walk: [0, 1, 2, 3].map(f => voirs(g, 'walk', f)), crouch: [voirs(g, 'crouch', 0)], sit: [voirs(g, 'sit', 0)] });
+  art.npc = [['#355C9A', '#FBBF24'], ['#751414', '#E2E8F0'], ['#2f6b52', '#FBBF24'], ['#6b4a7a', '#5b9be0']].map(([a, b], i) => [0, 1, 2, 3].map(f => voirs(i % 2 ? 'fem' : 'male', 'walk', f, a, b)));
+  art.cat = pixels(['........k..k', '........kkkk', '........kyky', 'k.......kkkk', 'k....kkkkrr.', 'k...kkkkkkk.', '.kkkkkkkkkk.', '....kk...kk.'], { k: '#08090D', y: '#FBBF24', r: '#C70808' });
+  art.dog = [['...........bb...', 'b..........bbbb.', '.b.........bkbbk', '..bbbbbbbbbbbb..', '..bbbbbbbbbbb...', '..bbbbbbbbbbb...', '..b.b....b.b....', '.b...b..b...b...']].concat([['...........bb...', '...........bbbb.', 'bb.........bkbbk', '..bbbbbbbbbbbb..', '..bbbbbbbbbbb...', '..bbbbbbbbbbb...', '...bb.....bb....', '...bb.....bb....']]).map(r => pixels(r, { b: '#8a6a52', k: '#08090D' }));
+}
+function buildTiles() {
+  art.far = make(700, 160, c => {
+    [40, 250, 470].forEach(x => { for (let y = 0; y < 80; y += 2) { const w = 34 + Math.abs(y - 25) * .4; R(c, '#1F3559', x + 30 - w / 2, 75 + y, w | 0, 2); } R(c, '#335080', x + 14, 73, 32, 3); });
+    c.strokeStyle = '#1A2538';
+    [150, 370, 600].forEach(x => { c.beginPath(); c.moveTo(x, 160); c.lineTo(x + 14, 30); c.lineTo(x + 28, 160); for (let y = 45; y < 160; y += 18) { c.moveTo(x, y + 18); c.lineTo(x + 22, y); c.moveTo(x + 28, y + 18); c.lineTo(x + 6, y); } c.moveTo(x - 10, 46); c.lineTo(x + 38, 46); c.moveTo(x + 14, 46); c.quadraticCurveTo(x + 120, 85, x + 234, 46); c.stroke(); });
+  });
+  art.houses = make(900, 160, c => [20, 160, 330, 480, 640].forEach((x, i) => {
+    R(c, i % 2 ? '#232730' : '#2A2F38', x, 112, 70, 48);
+    for (let y = 0; y < 22; y += 2) R(c, y < 6 ? '#E2E8F0' : '#1D2129', x + 35 - y * 1.9, 90 + y, y * 3.8 + 2 | 0, 2);
+    [10, 46].forEach((w, j) => { R(c, (i + j) % 3 ? '#FBBF24' : '#13161C', x + w, 126, 13, 13); R(c, '#232730', x + w + 6, 126, 1, 13); });
+  }));
+  art.road = make(1000, 90, c => {
+    R(c, '#E2E8F0', 0, 0, 1000, 8); R(c, '#3C424D', 0, 8, 1000, 3); R(c, '#181B22', 0, 11, 1000, 79);
+    for (let x = 0; x < 1000; x += 40) R(c, '#3C424D', x, 42, 18, 2);
+    for (let i = 0; i < 1300; i++) { const x = rand(0, 1000); R(c, x > 720 ? ['#E60000', '#C70808', '#8A1111'][i % 3] : '#335080', x, rand(1, 8), 2, 1); }
+    for (let x = 560; x < 930; x += 11) { R(c, '#751414', x + rand(-2, 2), rand(2, 7), 4, 2); }
+  });
+}
+
+/* ---------- World logic ---------- */
+let found = new Set(), dog = { x: -50, wait: 8000 }, stepT = 0, heart = 0;
+const show_ = (text, who = 'Voirs') => say([[who, text]]);
+const clue = (key, text) => () => { found.add(key); tone(600, .1); show_(text); };
+const SPOTS = {
+  street: [
+    { x: 110, name: 'Mailbox', fn: clue('mail', 'A flickering mailbox. One unsigned card: "Tip: the gate code is MONTH then YEAR, two digits each."') },
+    { x: 250, name: 'Sedan trunk', fn: clue('month', 'A torn folder says: "Hovoid was founded in JUNE." June is month 06.') },
+    { x: 390, name: 'Black cat', low: true, fn() { found.add('day'); SFX.meow(); SFX.purr(); heart = 100; show_('The cat purrs. Its tag says: "Hovoid, since the year 2026." For the code, use 26.'); } },
+    { x: 640, name: 'Bloodied snowbank', fn: clue('blood', 'The trail is fresh and leads to the gate. Dog prints circle it.') },
+    { x: 720, name: 'Stone plaque', low: true, fn: clue('plaque', 'The old stone says: "EST. JUNE XXVI". That means June 2026.') },
+    { x: 880, name: 'Gate keypad', fn: keypad }
+  ],
+  corridor: [
+    { x: 100, name: 'Server A', fn: clue('a', 'Scrambled log: "LEAK ORIGIN SECTOR 09 ... PURGE REQUIRED."') },
+    { x: 200, name: 'Server B', fn: clue('b', 'Scrambled log: "Agent tuning all three bands may read the directive."') },
+    { x: 310, name: 'Signal console', fn: () => tuner() }
+  ],
+  core: [{ x: 210, name: 'Breaker circuit', fn: () => nodes(0) }],
+  park: [], menu: [],
+  city: [
+    { x: 150, name: 'Cocoa stall', fn: () => show_('Happy New Year! This hot cocoa is on the house.', 'Vendor') },
+    { x: 420, name: 'Clock tower', fn: () => show_('00:00. You made it. A brand new year.') },
+    { x: 700, name: 'Children', fn: () => show_('Look, look! The biggest firework ever! Happy New Year!', 'Kid') }
+  ]
+};
+const WIDTH = { street: 920, corridor: 350, core: 260, park: 260, menu: 400, city: 900 };
+const busy = () => mode === 'menu' || mode === 'park' || !dialog.hidden || !overlay.hidden || stage.childElementCount > 0;
+const near = () => SPOTS[mode].find(s => Math.abs(s.x - P.x) < 22);
+function interact() {
+  const s = near();
+  if (busy() || !s) return;
+  $('#msg').textContent = '';
+  if (s.low && !P.crouch) return fail('Crouch first to get a closer look.');
+  P.hold = 0; P.target = null; s.fn();
+}
+function crouch() { P.crouch = !P.crouch; $('#crouch').textContent = P.crouch ? 'Stand' : 'Crouch'; }
+function update(k, now) {
+  heart = Math.max(0, heart - k);
+  let d = 0;
+  if (P.auto !== null) d = 1;
+  else if (!busy()) d = P.hold || (P.target === null ? 0 : Math.abs(P.target - P.x) < 2 ? (P.target = null, 0) : Math.sign(P.target - P.x));
+  P.walk = d ? P.walk + k : 0;
+  if (d) {
+    P.dir = d; P.x = Math.max(12, Math.min(WIDTH[mode] - 12, P.x + d * (P.crouch ? .6 : 1.3) * k));
+    if (now > stepT) { stepT = now + (P.crouch ? 550 : 310); SFX.step(); }
+    if (mode === 'street' && !P.crouch && P.x > 775 && P.x < 835) { P.x = 755; P.target = null; P.hold = 0; left = Math.max(1, left - 15); fail('Camera spotted you. Crouch through the red beam.'); }
+    if (P.auto !== null && P.x >= P.auto) { P.auto = null; P.sit = true; atBench(); }
+  }
+  if (mode === 'city') crowd.forEach(c => { c.x = (c.x + c.v * k + 940) % 940; });
+  if (mode === 'street') {
+    if ((dog.wait -= 16.7 * k) < 0) {
+      const sniff = Math.abs(dog.x - 620) < 2 && !dog.done;
+      if (sniff) { dog.done = true; dog.wait = 2500; SFX.bark(); $('#msg').textContent = 'A stray dog barks and sniffs at the snow near the blood trail.'; }
+      else { dog.x += 1.5 * k; if (!dog.done && dog.x > 619) dog.x = 620; if (dog.x > 940) dog = { x: -30, wait: 9000 }; }
+    }
+  }
+  const s = !busy() && near();
+  $('#use').textContent = s ? (s.name === 'Black cat' ? 'Pet cat' : 'Inspect') : 'Interact';
+  $('#use').disabled = !s;
+  $('#pad').hidden = mode === 'menu' || mode === 'park' || !overlay.hidden;
+}
+function lamp(x, now) {
+  const on = Math.sin(now / 90 + x) + Math.sin(now / 370 + x) > -1.5;
+  R(wc, '#3C424D', x, 90, 3, 65); R(wc, '#3C424D', x, 90, 10, 2); R(wc, on ? '#FBBF24' : '#4A1F1F', x + 8, 92, 5, 5);
+  if (on) { wc.fillStyle = 'rgba(251,191,36,.13)'; wc.beginPath(); wc.moveTo(x + 10, 96); wc.lineTo(x - 18, 158); wc.lineTo(x + 40, 158); wc.fill(); }
+}
+function render(now) {
+  const h = 240, w = Math.round(h * innerWidth / innerHeight);
+  if (world.width !== w) { world.width = w; world.height = h; }
+  wc.imageSmoothingEnabled = false;
+  const span = WIDTH[mode];
+  const cam = span < w ? (span - w) / 2 : Math.max(0, Math.min(span - w, P.x - w / 2)) | 0;
+  const inside = mode === 'corridor' || mode === 'core';
+  const red = mode === 'core' && Math.sin(now / (left < 150 ? 90 : 180)) > 0;
+  const g = wc.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, inside ? '#08090D' : '#182030'); g.addColorStop(.65, inside ? (red ? '#E60000' : '#751414') : '#355C9A'); g.addColorStop(1, '#0B0D12');
+  wc.fillStyle = g; wc.fillRect(0, 0, w, h);
+  if (!inside) {
+    for (let i = 0; i < 50; i++) R(wc, '#E2E8F0', (i * 73) % w, (i * 37) % 90, 1, 1);
+    wc.drawImage(art.far, -cam * .25 - 20 | 0, 0); wc.drawImage(art.houses, -cam * .6 | 0, 0);
+  }
+  wc.save(); wc.translate(-cam | 0, 0);
+  if (inside) {
+    for (let x = -100; x < span + 300; x += 60) { R(wc, '#1D2129', x, 60, 4, 95); R(wc, '#4A1F1F', x, 72, 60, 3); }
+    R(wc, '#13161C', -200, 155, 900, 90);
+    SPOTS[mode].forEach(s => { R(wc, '#232730', s.x - 14, 105, 28, 50); for (let i = 0; i < 12; i++) R(wc, Math.sin(now / 200 + i * s.x) > 0 ? '#E60000' : '#355C9A', s.x - 10 + i % 4 * 6, 112 + (i / 4 | 0) * 9, 3, 2); });
+  } else {
+    wc.drawImage(art.road, 0, 155);
+    if (mode === 'city') {
+      [80, 300, 540, 800].forEach(x => lamp(x, now));
+      for (let x = 0; x < 900; x += 14) R(wc, ['#E60000', '#FBBF24', '#5b9be0', '#6ee7a8'][(x / 14 + (now / 300 | 0)) % 4], x, 84 + Math.sin(x / 40) * 6, 3, 4);
+      R(wc, '#661818', 128, 128, 44, 28); R(wc, '#E2E8F0', 124, 122, 52, 7); R(wc, '#FBBF24', 136, 134, 28, 8);
+      R(wc, '#232730', 404, 60, 32, 96); R(wc, '#E2E8F0', 410, 68, 20, 20); R(wc, '#08090D', 419, 70, 2, 9);
+      crowd.forEach((c, i) => { wc.save(); wc.translate(c.x | 0, 122 + i % 3 * 3); wc.scale(Math.sign(c.v), 1); wc.drawImage(art.npc[c.who][(c.x / 7 | 0) % 4], -10, 0); wc.restore(); });
+      [690, 712].forEach((x, i) => { wc.drawImage(art.npc[i + 1][0], x, 136, 14, 20); R(wc, '#FBBF24', x + 13 + rand(-2, 2), 140 + rand(-2, 2), 2, 2); });
+      wc.drawImage(art.cat, P.x - P.dir * 22 - 6 | 0, 148);
+    } else if (mode === 'park') {
+      lamp(150, now);
+      R(wc, '#5C1B1B', 148, 140, 34, 3); R(wc, '#5C1B1B', 148, 130, 3, 14); R(wc, '#661818', 150, 146, 32, 3); R(wc, '#2A2F38', 152, 148, 3, 8); R(wc, '#2A2F38', 176, 148, 3, 8);
+    } else {
+      [60, 390, 610].forEach(x => lamp(x - 16, now));
+      for (let x = 660; x < 920; x += 8) { R(wc, '#08090D', x, 128, 2, 28); R(wc, '#E2E8F0', x, 127, 2, 1); }
+      R(wc, '#08090D', 660, 136, 260, 2);
+      R(wc, '#284A73', 108, 138, 14, 10); R(wc, '#1D2B42', 114, 148, 3, 8);
+      R(wc, '#0B0D12', 225, 137, 66, 14); R(wc, '#0B0D12', 242, 126, 32, 12); R(wc, '#335080', 246, 129, 11, 8); R(wc, '#335080', 260, 129, 11, 8); [234, 270].forEach(x => R(wc, '#3C424D', x, 148, 11, 9)); R(wc, '#A60D0D', 225, 140, 3, 4);
+      R(wc, '#E2E8F0', 626, 151, 32, 5); R(wc, '#8A1111', 634, 152, 14, 3);
+      R(wc, '#3C424D', 710, 142, 20, 14); R(wc, '#E2E8F0', 710, 141, 20, 2);
+      R(wc, '#3C424D', 804, 80, 3, 76); R(wc, '#08090D', 800, 80, 14, 7); R(wc, '#E60000', 812, 82, 2, 2);
+      wc.fillStyle = 'rgba(230,0,0,.22)'; wc.beginPath(); wc.moveTo(807, 87); wc.lineTo(775, 156); wc.lineTo(838, 156); wc.fill();
+      R(wc, '#1D2129', 892, 100, 30, 56); R(wc, '#13161C', 874, 124, 12, 20); R(wc, '#E60000', 877, 127, 6, 3); R(wc, '#3C424D', 878, 143, 3, 13);
+      wc.drawImage(art.cat, 402, 147);
+      wc.drawImage(art.dog[(now / 180 | 0) % 2], dog.x | 0, 148);
+      if (heart) { const y = 135 - (100 - heart) / 5; R(wc, "#E60000", 405, y, 3, 3); R(wc, '#E60000', 410, y, 3, 3); R(wc, '#E60000', 406, y + 2, 6, 2); R(wc, '#E60000', 408, y + 4, 2, 2); }
+    }
+  }
+  const a = art[gender], pose = P.sit ? a.sit : P.crouch ? a.crouch : P.walk ? a.walk : a.idle;
+  const img = pose[(P.walk ? P.walk / 8 | 0 : now / 600 | 0) % pose.length];
+  wc.save(); wc.translate(P.x | 0, P.sit ? 118 : 124); wc.scale(P.dir, 1); wc.drawImage(img, -10, 0); wc.restore();
+  if (P.sit) for (let i = 0; i < 5; i++) { const t = (now / 40 + i * 11) % 55; R(wc, 'rgba(226,232,240,' + (.4 - t / 150) + ')', P.x + 6 + t / 3, 126 - t / 4, 3, 2); }
+  const s = !busy() && near();
+  if (s) R(wc, '#FBBF24', s.x - 2, 96 + Math.sin(now / 200) * 2, 4, 6);
+  wc.restore();
+}
+
+/* ---------- Controls ---------- */
+[['#goL', -1], ['#goR', 1]].forEach(([id, d]) => {
+  const b = $(id);
+  b.onpointerdown = e => { b.setPointerCapture(e.pointerId); P.target = null; P.hold = d; };
+  b.onpointerup = b.onpointercancel = () => { P.hold = 0; };
+});
+$('#crouch').onclick = crouch;
+$('#use').onclick = interact;
+world.onpointerdown = e => { if (!busy()) { if (mode === 'city' && e.clientY < innerHeight * .45) return launch(e.clientX); const b = world.getBoundingClientRect(); const cam = Math.max(0, Math.min(WIDTH[mode] - world.width, P.x - world.width / 2)); P.target = (e.clientX - b.left) / b.width * world.width + (WIDTH[mode] < world.width ? (WIDTH[mode] - world.width) / 2 : cam); } };
+const KEYS = { ArrowLeft: -1, ArrowRight: 1 };
+addEventListener('keydown', e => { if (KEYS[e.key]) { P.hold = KEYS[e.key]; P.target = null; } else if (e.key === 'c') crouch(); else if (e.key === 'e') interact(); });
+addEventListener('keyup', e => { if (KEYS[e.key]) P.hold = 0; });
+
+/* ---------- Loading and onboarding ---------- */
+function catWalker(cls) {
+  const c = document.createElement('canvas'); c.width = 12; c.height = 9; c.className = cls;
+  const x = c.getContext('2d'); let f = 0;
+  const id = setInterval(() => {
+    if (f > 3 && !c.isConnected) return clearInterval(id);
+    x.clearRect(0, 0, 12, 9); x.drawImage(art.redcat, 0, ++f % 2);
+    R(x, '#08090D', f % 2 ? 3 : 5, 8, 2, 1); R(x, '#08090D', f % 2 ? 9 : 7, 8, 2, 1);
+  }, 180);
+  return c;
+}
+function preload() {
+  art.redcat = pixels(['........k..k', '........kkkk', '........kryr', 'k.......kkkk', 'k....kkkkkk.', 'k...kkkkkkk.', '.kkkkkkkkkk.', '....kk...kk.'], { k: '#08090D', r: '#E60000', y: '#08090D' });
+  const steps = [
+    ['GENERATING SEMI-PIXEL SPRITES', buildSprites],
+    ['PAINTING THE CITY', buildTiles],
+    ['SYNTHESIZING AUDIO BUFFERS', () => { noiseData = new Float32Array(88200).map(() => Math.random() * 2 - 1); }],
+    ['FILLING FIREWORK POOLS', () => { spare = [...Array(5000)].map(() => ({})); flakes = [...Array(120)].map(() => ({ x: rand(0, 1), y: rand(0, 1), z: rand(.3, 1) })); }],
+    ['ENCRYPTING HOVOID UPLINK', () => {}]
+  ];
+  view('<div class="glass load"><h1>BEFORE<br>MIDNIGHT</h1><div class="track"><div class="bar"><i></i></div></div><b class="num" id="num">0%</b><p class="status" id="pct">BOOTING</p></div>');
+  const cat = catWalker('barcat'); $('.track').append(cat);
+  let p = 0;
+  const id = setInterval(() => {
+    if (p % 20 === 0) steps[p / 20][1]();
+    const label = steps[p / 20 | 0][0];
+    p++;
+    $('#pct').textContent = label; $('#num').textContent = p + '%'; $('.bar i').style.width = p + '%'; cat.style.left = `calc(${p}% - ${p * .48}px)`;
+    if (p < 100) return;
+    clearInterval(id);
+    stage.append(btn('TAP TO INITIALIZE', () => { initAudio(); briefing(); }));
+    requestAnimationFrame(frame);
+  }, 140);
+}
+function briefing() {
+  const text = [
+    'It is New Year’s Eve. Your agency, Hovoid, needs you. Finish the mission in 15 minutes, before midnight.',
+    'WALK: hold the Left or Right button, or tap where you want to go.',
+    'LOOK: when a yellow marker appears, press Inspect.',
+    'CROUCH: press Crouch to pet the cat, read low things, or sneak past the camera.',
+    'TALK: tap the screen to read the next line.',
+    'STUCK? Press Encrypted Comms to get a hint.'
+  ];
+  view(`<div class="glass brief"><h2>WELCOME, OPERATIVE</h2>${text.map(() => '<p></p>').join('')}</div>`, btn('PROCEED TO OPERATIVE PROFILE', profile));
+  stage.append(catWalker('roam'));
+  const ps = stage.querySelectorAll('.brief p'); let i = 0, n = 0;
+  clearInterval(typing);
+  typing = setInterval(() => {
+    if (!ps[0].isConnected || i >= text.length) { clearInterval(typing); typing = null; return; }
+    ps[i].textContent = text[i].slice(0, ++n);
+    if (n % 3 === 0) SFX.blip();
+    if (n >= text[i].length) { i++; n = 0; }
+  }, 30);
+}
+function profile() {
+  mode = 'menu'; clearInterval(typing); typing = null;
+  view('<h2 class="glass">Field codename: VOIRS. Managed by Hovoid. Select your operative.</h2>');
+  const row = document.createElement('div'); row.className = 'row two';
+  [['fem', 'Female Voirs'], ['male', 'Male Voirs']].forEach(([g, name]) => {
+    const b = btn('', () => { gender = g; prologue(); });
+    b.innerHTML = `<img src="${art[g].idle[0].toDataURL()}" alt="">${name}`; row.append(b);
+  });
+  stage.append(row);
+}
+
+/* ---------- Timer and acts ---------- */
+function paint() {
+  const t = 900 - left;
+  $('#clock').textContent = left > 0 ? `23:${45 + Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '00:00:00';
+  document.documentElement.style.setProperty('--heat', mode === 'park' || mode === 'city' ? 0 : .1 + .75 * t / 900);
+}
+function startClock() {
+  clearInterval(clockId);
+  let last = Date.now();
+  clockId = setInterval(() => {
+    const s = Math.floor((Date.now() - last) / 1000);
+    if (s < 1) return;
+    last += s * 1000; left = Math.max(0, left - s); paint();
+    if (!left) lose();
+  }, 200);
+}
+function setAct(n, name, map) {
+  act = n; mode = map; $('#act').textContent = name; music(n);
+  Object.assign(P, { x: 30, dir: 1, sit: false, auto: null }); if (P.crouch) crouch();
+}
+function prologue() {
+  clearAll(); left = 900; found = new Set(); dog = { x: -50, wait: 8000 }; hud.hidden = false; setAct(1, 'Act I: Cold Street', 'street'); paint(); startClock();
+  say([
+    ['Hovoid', 'Voirs. 23:45. There was a rogue leak. Sector 09 is under lethal lockdown.'],
+    ['Hovoid', 'Purge the compromised intel and get out alive before midnight, or be erased with the facility.'],
+    ['Voirs', 'Then I start at the gate.']
+  ]);
+}
+function act1() { setAct(1, 'Act I: Cold Street', 'street'); }
+function loading(label, next) {
+  clearInterval(clockId); clearAll();
+  overlay.className = 'loading'; overlay.hidden = false;
+  overlay.innerHTML = '<div class="glass load"><h2>ACCESS GRANTED</h2><div class="track"><div class="bar"><i></i></div></div><b class="num"></b><p class="status" id="pct"></p></div>';
+  const cat = catWalker('barcat'); overlay.querySelector('.track').append(cat);
+  let p = 0;
+  const id = setInterval(() => {
+    p += 2;
+    $('#pct').textContent = label; overlay.querySelector('.num').textContent = p + '%'; overlay.querySelector('.bar i').style.width = p + '%'; cat.style.left = `calc(${p}% - ${p * .48}px)`;
+    if (p % 10 === 0) SFX.blip();
+    if (p < 100) return;
+    clearInterval(id); SFX.chime();
+    overlay.hidden = true; overlay.className = ''; startClock(); next();
+  }, 120);
+}
+function keypad() {
+  let pin = '';
+  view('<div class="glass term">ACCESS CODE = HOVOID MM/YY<br><small>The month and year Hovoid was founded</small><div class="pin" id="pin">----</div></div>');
+  const pad = document.createElement('div'); pad.className = 'row keys';
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Enter'].forEach(k => pad.append(btn(k, () => {
+    tone(500, .05);
+    if (k === 'Clear') pin = '';
+    else if (k === 'Enter') {
+      if (pin === '0626') { return loading('OPENING THE GATE', act2); }
+      pin = ''; fail('Code rejected. Find the month and year in the street.');
+    } else if (pin.length < 4) pin += k;
+    $('#pin').textContent = pin.padEnd(4, '-');
+  })));
+  stage.append(pad, btn('Step back', () => view(''), 'ghost'));
+}
+function act2() {
+  setAct(2, 'Act II: Agency Comms', 'corridor');
+  say([['Narrator', 'The gate grinds open into a corridor lit the colour of old blood. Servers tick in the dark.'], ['Hovoid', 'S--ll listen--g? Find the console. Tune me in.']]);
+}
+function tuner() {
+  const goal = [0, 1, 2].map(() => Math.round(rand(12, 88))), val = [50, 50, 50], colors = ['#EF233C', '#E2E8F0', '#5b9be0'], id = gen;
+  view('<p class="term">Slide each channel until its wave covers the faint trace.</p><canvas id="scope" width="400" height="150"></canvas>' +
+    val.map((v, i) => `<label>Channel ${i + 1} <span id="s${i}">searching</span><input type="range" min="0" max="100" value="${v}" data-i="${i}" style="accent-color:${colors[i]}"></label>`).join(''),
+    btn('Lock signal', () => {
+      if (!val.every((v, i) => Math.abs(v - goal[i]) <= 3)) return fail('Signal unstable. Align all three channels.');
+      SFX.chime(); $('#msg').textContent = '';
+      say([
+        ['Hovoid', 'DIRECTIVE 09: Hovoid sealed these doors at 23:45. No enemy did.'],
+        ['Hovoid', 'A rogue leak put Sector 09 files in the open. Purge them and survive, Voirs, or be erased with the facility.', 'relieved'],
+        ['Voirs', 'So this is a test.'],
+        ['Hovoid', 'It is. The lock is still real. Move.']
+      ], () => loading('OPENING THE BLAST DOOR', act3));
+    }), btn('Step back', () => view(''), 'ghost'));
+  stage.oninput = e => {
+    const i = e.target.dataset.i; val[i] = +e.target.value;
+    $('#s' + i).textContent = Math.abs(val[i] - goal[i]) <= 3 ? 'aligned' : 'searching';
+  };
+  const c = $('#scope').getContext('2d');
+  (function draw(t) {
+    if (id !== gen || !$('#scope')) return;
+    c.clearRect(0, 0, 400, 150);
+    val.forEach((v, i) => [[goal[i], .3, 7], [v, 1, 2]].forEach(([f, a, w]) => {
+      c.beginPath(); c.globalAlpha = a; c.lineWidth = w; c.strokeStyle = colors[i];
+      for (let x = 0; x <= 400; x += 3) c.lineTo(x, 28 + i * 47 + 18 * Math.sin(x * (.02 + f * .0016) + (t || 0) / 300));
+      c.stroke();
+    }));
+    requestAnimationFrame(draw);
+  })();
+}
+
+function act3() {
+  setAct(3, 'Act III: Protocol Override', 'core');
+  say([['Narrator', 'Sirens. Reach the breaker circuit. Watch the nodes, repeat the order, and crouch whenever the power surges.']]);
+}
+function nodes(round) {
+  const size = [4, 6][round];
+  const seq = [0, 1, 2, 3, 4, 5, 6, 7, 8].sort(() => Math.random() - .5).slice(0, size);
+  let step = 0, ready = false, limit;
+  clearInterval(surge);
+  view(`<p class="term" id="state">Circuit ${round + 1} of 2: watch</p><div class="bar"><i></i></div>`);
+  const grid = document.createElement('div'); grid.className = 'row';
+  const reset = why => { ready = false; clearTimeout(limit); clearInterval(surge); fail(why); later(() => { $('#msg').textContent = ''; nodes(round); }, 900); };
+  const cells = [...Array(9)].map((_, i) => {
+    const b = btn(String(i + 1), () => {
+      if (!ready) return;
+      if (i !== seq[step]) return reset('Wrong node. Grid resetting.');
+      b.classList.add('lit'); tone(400 + step * 90, .12, .12, 'square');
+      if (++step < size) return;
+      ready = false; clearTimeout(limit); clearInterval(surge); SFX.chime();
+      later(() => round ? loading('LIFTING THE LOCKDOWN', win) : nodes(1), 500);
+    }, 'node');
+    grid.append(b); return b;
+  });
+  stage.append(grid);
+  seq.forEach((n, k) => {
+    later(() => { cells[n].classList.add('lit'); tone(400 + k * 90, .2, .12); }, 600 + k * 500);
+    later(() => cells[n].classList.remove('lit'), 1000 + k * 500);
+  });
+  later(() => {
+    ready = true; $('#state').textContent = `Circuit ${round + 1} of 2: repeat now`;
+    surge = setInterval(() => {
+      $('#msg').textContent = 'POWER SURGE: press Crouch now'; SFX.error();
+      later(() => { if (ready && !P.crouch) reset('Surge hit. Grid resetting.'); else if (ready) $('#msg').textContent = 'Surge passed.'; }, 1600);
+    }, 4200);
+    const ms = 6000 + size * 900, bar = $('.bar i');
+    bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth;
+    bar.style.transition = `width ${ms}ms linear`; bar.style.width = '0';
+    limit = setTimeout(() => reset('Grid reset. Too slow.'), ms); timers.push(limit);
+  }, 700 + size * 500);
+}
+
+/* ---------- Hints ---------- */
+$('#hint').onclick = () => {
+  if (!dialog.hidden) return;
+  tone(1200, .1);
+  const one = !found.has('month') ? 'Hovoid: Inspect the dark car to find the month.' : !found.has('day') && !found.has('plaque') ? 'Hovoid: Crouch next to the black cat to find the year.' : 'Hovoid: Code is month (06) then year (26). Crouch past the red camera light.';
+  $('#msg').textContent = ['', one, 'Hovoid: Go to the far right machine. Move each slider until it says aligned.', 'Hovoid: Remember which circles light up, then tap them in the same order. Press Crouch when you see POWER SURGE.'][act];
+};
+
+/* ---------- Endings ---------- */
+function lose() {
+  clearInterval(clockId); clearAll(); stopMusic(); SFX.lock();
+  overlay.className = 'lost'; overlay.hidden = false;
+  overlay.innerHTML = '<h2 class="glass">SIGNAL TERMINATED - Hovoid Protocol Executed</h2>';
+  overlay.append(btn('Retry Current Act', () => {
+    overlay.hidden = true; clearAll(); left = [0, 900, 600, 300][act]; [null, act1, act2, act3][act](); paint(); startClock();
+  }));
+}
+let used = 0;
+function win() {
+  clearInterval(clockId); clearAll(); stopMusic(); used = 900 - left;
+  setAct(0, '', 'park'); stopMusic(); paint(); hud.hidden = true;
+  view('<p class="glass pill">CASE CLOSED - LOCKDOWN LIFTED</p>');
+  P.auto = 165;
+}
+const endBtn = $('#end');
+let crowd = [], rank = 'B';
+function atBench() {
+  SFX.sigh(gender);
+  later(() => { fireworks(); SFX.chime(); }, 1500);
+  later(() => {
+    rank = used < 300 ? 'S' : used < 600 ? 'A' : 'B';
+    view(`<div class="glass pill reward"><h2>MISSION COMPLETE</h2><p>Scanning agent record... MATCH FOUND: Voirs.</p><p class="rank">${rank}</p><p>Rank earned. Your reward: a free New Year night in the city.</p></div>`,
+      btn('Explore the City', explore));
+    SFX.chime();
+  }, 5000);
+}
+function explore() {
+  clearAll(); setAct(0, '', 'city'); stopMusic();
+  loops.push(setInterval(() => [523, 659, 784].forEach((f, i) => tone(f, .9, .03, 'sine', i * .3)), 3200));
+  crowd = [...Array(16)].map((_, i) => ({ x: rand(0, 900), v: rand(.2, .6) * (i % 2 ? 1 : -1), who: i % 4 }));
+  endBtn.hidden = false;
+  say([
+    ['Narrator', 'The game is won. The lockdown is over and the whole city is out celebrating.'],
+    ['Narrator', 'Walk around, say hello, and tap the sky to launch your own fireworks. Press End Game when you want your certificate.']
+  ]);
+}
+endBtn.onclick = () => {
+  if (!dialog.hidden || stage.childElementCount) return;
+  view('<p class="glass pill">End the game and receive your certificate?</p>',
+    btn('Yes, End Game', certificate), btn('Keep Walking', () => view(''), 'ghost'));
+};
+function certificate() {
+  clearAll(); endBtn.hidden = true; SFX.chime();
+  overlay.className = 'final'; overlay.hidden = false;
+  overlay.innerHTML = `<div class="cert"><small>HOVOID INTELLIGENCE AGENCY</small><h2>CERTIFICATE OF COMPLETION</h2><p>Proudly awarded to</p><h1>AGENT VOIRS</h1><p>for lifting the lockdown of Sector 09 before midnight.</p><p>Rank ${rank}</p><p>Signed, Hovoid</p></div>
+  <h1 class="wish">Happy New Year, Voirs!</h1><p>With love, Hovoid.</p><p class="glass pill">Completion time: ${Math.floor(used / 60)}m ${used % 60}s</p>`;
+  overlay.append(btn('Replay Mission', () => { stopFireworks(); stopMusic(); overlay.hidden = true; hud.hidden = true; clearAll(); profile(); }));
+}
+
+/* ---------- Canvas: snow and fireworks ---------- */
+const snow = $('#snow'), fx = $('#fx'), sc = snow.getContext('2d'), fc = fx.getContext('2d');
+let W, H, rockets = [], sparks = [], spare = [], show = false, nextShot = 0, prev = 0;
+function size() { W = snow.width = fx.width = innerWidth; H = snow.height = fx.height = innerHeight; }
+addEventListener('resize', size); size();
+let flakes = [];
+function fireworks() { show = true; nextShot = 0; }
+function stopFireworks() { show = false; rockets = []; spare.push(...sparks); sparks = []; fc.clearRect(0, 0, W, H); }
+let boomAt = 0;
+function launch(x = rand(.08, .92) * W) {
+  rockets.push({ x, y: H * .48, vx: rand(-.6, .6), vy: -Math.sqrt(.24 * H * rand(.2, .36)) });
+}
+function burst(r) {
+  const colors = ['#FBBF24', '#5b9be0', '#E60000', '#E2E8F0', '#ff7ac8', '#6ee7a8'];
+  const c1 = colors[Math.random() * 6 | 0], c2 = colors[Math.random() * 6 | 0], n = rand(45, 80) | 0, power = rand(2, 4), ring = Math.random() < .35;
+  for (let i = 0; i < n; i++) {
+    const p = spare.pop(); if (!p) break;
+    const a = i / n * 6.283 * (ring ? 2 : 7), v = ring ? power * (i % 2 ? 1 : .55) : rand(.5, power);
+    sparks.push(Object.assign(p, { x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(40, 75), color: i % 2 ? c1 : c2 }));
+  }
+  if (performance.now() > boomAt) { boomAt = performance.now() + 220; SFX.boom(overlay.hidden ? 1 : .3); }
+}
+function frame(now) {
+  const k = Math.min((now - prev) / 16.7 || 1, 3); prev = now;
+  sc.clearRect(0, 0, W, H); sc.fillStyle = '#E2E8F0';
+  flakes.forEach(f => {
+    f.y = (f.y + .0016 * f.z * k) % 1; f.x = (f.x + Math.sin(now / 2000 + f.z * 9) * .0004 + 1) % 1;
+    sc.globalAlpha = f.z * .7; sc.fillRect(f.x * W | 0, f.y * H | 0, f.z * 4 | 0, f.z * 4 | 0);
+  });
+  // Fade previous frame to leave spark trails on a transparent canvas
+  fc.globalCompositeOperation = 'destination-out'; fc.globalAlpha = 1; fc.fillStyle = 'rgba(0,0,0,.3)'; fc.fillRect(0, 0, W, H);
+  fc.globalCompositeOperation = 'source-over';
+  if (show && now > nextShot) {
+    nextShot = now + rand(260, 600);
+    for (let i = Math.random() < .4 ? 2 : 1; i--;) launch();
+    if (overlay.hidden) SFX.launch();
+  }
+  rockets = rockets.filter(r => {
+    r.vy += .12 * k; r.x += r.vx * k; r.y += r.vy * k;
+    fc.fillStyle = '#FFE9B0'; fc.fillRect(r.x, r.y, 3, 6);
+    if (r.vy < -1) return true;
+    burst(r); return false;
+  });
+  sparks = sparks.filter(p => {
+    p.vx *= .975 ** k; p.vy = p.vy * .975 ** k + .05 * k; p.x += p.vx * k; p.y += p.vy * k; p.life -= k;
+    fc.globalAlpha = Math.max(0, Math.min(1, p.life / 40)); fc.fillStyle = p.color; if (p.y < H * .46) fc.fillRect(p.x & ~3, p.y & ~3, 4, 4);
+    if (p.life > 0 && p.y < H * .46) return true;
+    spare.push(p); return false;
+  });
+  update(k, now); render(now);
+  requestAnimationFrame(frame);
+}
+preload();
+</script>
+</body>
+</html>
