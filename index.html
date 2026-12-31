@@ -374,10 +374,10 @@ const clue = (key, text) => () => { found.add(key); tone(600, .1); show_(text); 
 const SPOTS = {
   street: [
     { x: 110, name: 'Mailbox', fn: clue('mail', 'A flickering mailbox. One unsigned card: "Tip: the gate code is DAY then YEAR, two digits each."') },
-    { x: 250, name: 'Sedan trunk', fn: clue('month', 'A torn folder says: "Hovoid was founded on JUNE 6." The day is 06.') },
+    { x: 250, name: 'Sedan trunk', fn: clue('month', 'A torn folder says: "Hovoid was founded on JULY 6." The day is 06.') },
     { x: 390, name: 'Black cat', low: true, fn() { found.add('day'); if (cat.x < 580) cat.follow = true; SFX.meow(); SFX.purr(); heart = 100; show_('The cat purrs. Its tag says: "Hovoid, since the year 2026." For the code, use 26.'); } },
     { x: 640, name: 'Bloodied snowbank', fn: clue('blood', 'The trail is fresh and leads to the gate. Dog prints circle it.') },
-    { x: 720, name: 'Stone plaque', low: true, fn: clue('plaque', 'The old stone says: "EST. JUNE XXVI". That means June 2026.') },
+    { x: 720, name: 'Stone plaque', low: true, fn: clue('plaque', 'The old stone says: "EST. JULY XXVI". That means July 2026.') },
     { x: 880, name: 'Gate keypad', fn: keypad }
   ],
   corridor: [
