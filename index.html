@@ -95,6 +95,11 @@ input[type=range]{width:100%;height:44px;accent-color:var(--alert)}
 .load .bar{height:12px;overflow:hidden}
 .load .num{display:block;margin-top:16px;font-size:28px}
 .load .status{min-height:3em;margin-top:4px;font-size:12px;opacity:.75}
+#mute{position:fixed;z-index:6;top:calc(10px + env(safe-area-inset-top));right:max(14px,calc(50% - 206px));width:36px;height:36px;min-height:0;padding:0;border-radius:50%;font-size:16px}
+#hud{align-items:flex-start;padding-right:42px}
+#hint{min-height:36px;height:36px;padding:0 10px;font-size:11px;border-radius:18px}
+#overlay{padding-top:calc(58px + env(safe-area-inset-top))}
+#hud[hidden]+#stage{padding-top:44px}
 </style>
 </head>
 <body>
@@ -117,6 +122,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--alert)}
     <small>Tap to continue</small>
   </section>
 </div>
+<button id="mute" class="btn" aria-pressed="false" aria-label="Mute">🔊</button>
 <div id="vignette"></div>
 <div id="overlay" hidden></div>
 <script>
@@ -130,29 +136,41 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const CUSTOM = { act1: null, act2: null, act3: null, blip: null, error: null, chime: null, lock: null, sigh_fem: null, sigh_male: null, launch: null, boom: null };
 let noiseData, ac, out, noiseBuf, ambience = [], loops = [], track;
 
+let muted = false;
+const VOL = .7;
 function initAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  ac = new AC(); ac.resume();
-  out = ac.createDynamicsCompressor(); out.connect(ac.destination);
-  noiseBuf = ac.createBuffer(1, noiseData.length, 44100);
-  noiseBuf.getChannelData(0).set(noiseData);
+  if (!ac) {
+    ac = new AC();
+    const comp = ac.createDynamicsCompressor(), soft = ac.createBiquadFilter();
+    out = ac.createGain(); out.gain.value = muted ? 0 : VOL;
+    soft.type = 'lowpass'; soft.frequency.value = 8000;
+    const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 100;
+    out.connect(hp); hp.connect(soft); soft.connect(comp); comp.connect(ac.destination);
+    noiseBuf = ac.createBuffer(1, noiseData.length, 44100);
+    noiseBuf.getChannelData(0).set(noiseData);
+  }
+  ac.resume();
 }
 function custom(name) {
   if (!CUSTOM[name]) return false;
-  new Audio(CUSTOM[name]).play().catch(() => {});
+  if (!muted) new Audio(CUSTOM[name]).play().catch(() => {});
   return true;
 }
-function env(vol, dur, delay = 0, attack = .01) {
+function env(vol, dur, delay = 0, attack = .02) {
   const g = ac.createGain(), t = ac.currentTime + delay;
+  g.gain.value = 0;
   g.gain.setValueAtTime(.0001, t);
-  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(vol, t + Math.min(attack, dur / 2));
   g.gain.exponentialRampToValueAtTime(.0001, t + dur);
   g.connect(out);
   return g;
 }
-function tone(f, dur, vol = .1, type = 'sine', delay = 0, end = f, attack) {
+function tone(f, dur, vol = .05, type = 'sine', delay = 0, end = f, attack) {
   if (!ac) return;
+  if (type === 'square' || type === 'sawtooth') type = 'triangle';
+  vol = Math.min(vol, .08);
   const o = ac.createOscillator(), t = ac.currentTime + delay;
   o.type = type;
   o.frequency.setValueAtTime(f, t);
@@ -167,56 +185,97 @@ function noise(dur, vol, f, delay = 0, end = f, type = 'lowpass', attack) {
   q.frequency.setValueAtTime(f, t);
   q.frequency.exponentialRampToValueAtTime(end, t + dur);
   s.connect(q); q.connect(env(vol, dur, delay, attack));
-  s.start(t); s.stop(t + dur);
+  s.start(t, Math.random()); s.stop(t + dur);
 }
 const SFX = {
-  meow() { tone(650, .45, .12, 'triangle', 0, 420, .1); },
-  purr() { for (let i = 0; i < 22; i++) tone(48, .07, .22, 'sawtooth', i * .075, 44); },
-  bark(v = 1) { [0, .22].forEach(d => { tone(340, .12, .14 * v, 'sawtooth', d, 150); noise(.1, .1 * v, 900, d); }); },
-  step() { noise(.09, .07, rand(900, 1500), 0, 400); },
-  blip() { if (custom('blip')) return; const f = rand(850, 1000); tone(f, .03, .04, 'square'); tone(f * 1.2, .03, .03, 'square', .035); },
-  error() { if (!custom('error')) tone(120, .4, .25, 'sawtooth', 0, 70); },
-  chime() { if (!custom('chime')) [523, 659, 784, 1047].forEach((f, i) => tone(f, .4, .12, 'triangle', i * .09)); },
-  lock() { if (custom('lock')) return; noise(.3, .6, 900, 0, 100); [70, 187, 311].forEach(f => tone(f, 1.4, .2, 'square', .05, f * .9)); },
+  meow() {
+    if (!ac) return;
+    const o = ac.createOscillator(), q = ac.createBiquadFilter(), t = ac.currentTime;
+    o.type = 'sawtooth'; q.type = 'bandpass'; q.Q.value = 3;
+    o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(780, t + .2); o.frequency.linearRampToValueAtTime(430, t + .75);
+    q.frequency.setValueAtTime(900, t); q.frequency.linearRampToValueAtTime(1900, t + .25); q.frequency.linearRampToValueAtTime(800, t + .75);
+    o.connect(q); q.connect(env(.22, .8, 0, .09)); o.start(t); o.stop(t + .8);
+  },
+  purr() {},
+  step() { tone(rand(170, 200), .09, .03, 'sine', 0, 110, .008); noise(.05, .03, rand(600, 800), 0, 300, 'lowpass', .006); },
+  blip() {
+    if (custom('blip')) return;
+    const p = rand(.85, 1.15);
+    noise(.009, .16, 5200 * p, 0, 4600, 'bandpass', .001);
+    noise(.022, .09, 3000 * p, .006, 2200, 'bandpass', .001);
+    tone(1500 * p, .018, .02, 'triangle', 0, 800 * p, .001);
+    noise(.008, .05, 6000 * p, .058, 5500, 'bandpass', .001);
+  },
+  click() { tone(520, .07, .035, 'sine', 0, 330, .008); },
+  error() { if (!custom('error')) { tone(160, .35, .07, 'triangle', 0, 110); } },
+  chime() { if (!custom('chime')) [440, 523, 659, 880].forEach((f, i) => tone(f, .9, .035, 'sine', i * .13)); },
+  lock() { if (custom('lock')) return; noise(.5, .15, 600, 0, 100); [130, 196].forEach(f => tone(f, 1.6, .08, 'triangle', .05, f * .9)); },
   sigh(g) {
     if (custom('sigh_' + g)) return;
     const fem = g === 'fem';
-    noise(.45, .09, fem ? 1500 : 900, 0, fem ? 2400 : 1500, 'bandpass', .3);
-    noise(1.5, .22, fem ? 2000 : 1100, .55, fem ? 700 : 350, 'bandpass', .2);
-    tone(fem ? 330 : 150, 1.1, .07, 'triangle', .6, fem ? 190 : 90, .2);
+    noise(1.4, .06, fem ? 1500 : 900, 0, fem ? 600 : 350, 'bandpass', .4);
   },
-  launch() { if (custom('launch')) return; tone(rand(300, 500), .8, .04, 'sine', 0, rand(1200, 1800)); },
+  launch() { if (!custom('launch')) noise(.8, .025, 700, 0, 2200, 'bandpass', .3); },
   boom(v) {
     if (custom('boom')) return;
-    noise(1.1, .35 * v, rand(900, 1800), 0, 80); tone(rand(70, 110), .6, .25 * v, 'sine', 0, 35);
-    for (let i = 0; i < 8; i++) noise(.05, .08 * v, 4000, rand(.15, .9), 4000, 'highpass');
-  }
+    noise(.6, .08 * v, 1200, 0, 300);
+    for (let i = 0; i < 9; i++) noise(.04, .025 * v, rand(2000, 3500), rand(.15, .8), 1800, 'bandpass', .005);
+  },
+  cheer() { for (let i = 0; i < 9; i++) noise(rand(.8, 1.8), .02, rand(600, 1400), rand(0, 1), rand(600, 1400), 'bandpass', .4); }
 };
 function stopMusic() {
   loops.forEach(clearInterval); loops = [];
   ambience.forEach(n => n.stop()); ambience = [];
   if (track) { track.pause(); track = null; }
 }
-function music(act) {
-  stopMusic();
-  if (CUSTOM['act' + act]) { track = new Audio(CUSTOM['act' + act]); track.loop = true; track.play().catch(() => {}); return; }
-  if (!ac) return;
-  const every = (ms, fn) => loops.push(setInterval(fn, ms));
-  if (act === 1) {
-    const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain();
-    s.buffer = noiseBuf; s.loop = true; q.type = 'bandpass'; q.frequency.value = 450; g.gain.value = .12;
-    l.frequency.value = .13; lg.gain.value = 250; l.connect(lg); lg.connect(q.frequency);
-    s.connect(q); q.connect(g); g.connect(out); s.start(); l.start(); ambience = [s, l];
-    every(9000, () => SFX.bark(.25));
-    let n = 0; every(1000, () => tone(n++ % 2 ? 900 : 700, .06, .12, 'triangle', 0, 200));
-  } else if (act === 2) {
-    every(2400, () => tone(55, 2.4, .12, 'sawtooth', 0, 52, .8));
-    every(1200, () => { tone(60, .18, .35, 'sine', 0, 40); tone(55, .18, .25, 'sine', .25, 38); });
-  } else {
-    every(300, () => tone(1400, .03, .08, 'square', 0, 600));
-    every(1600, () => tone(440, .7, .05, 'sawtooth', 0, 330, .2));
+function bed(freq, vol, type = 'lowpass', sway = 0) {
+  const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; s.loop = true; q.type = type; q.frequency.value = freq; g.gain.value = vol;
+  s.connect(q); q.connect(g); g.connect(out); s.start(); ambience.push(s);
+  if (sway) {
+    const l = ac.createOscillator(), lg = ac.createGain();
+    l.frequency.value = .08; lg.gain.value = sway; l.connect(lg); lg.connect(q.frequency); l.start(); ambience.push(l);
   }
 }
+function music(act) {
+  stopMusic();
+  if (CUSTOM['act' + act]) { track = new Audio(CUSTOM['act' + act]); track.loop = true; track.muted = muted; track.play().catch(() => {}); return; }
+  if (!ac || !act) return;
+  const every = (ms, fn) => loops.push(setInterval(() => { if (!muted && !document.hidden) fn(); }, ms));
+  if (act === 'city') {
+    bed(500, .012, 'lowpass', 100);
+    every(2600, SFX.cheer); every(4200, () => SFX.boom(.35));
+    every(1600, () => tone([440, 523, 659, 784][Math.floor(rand(0, 4))], 1.2, .018));
+    SFX.cheer(); return;
+  }
+  // Quiet horror night: crickets and now and then something in the dark
+  const cricket = () => {
+    const f = rand(3900, 4300);
+    for (let g = 0; g < 3; g++) for (let i = 0; i < 4; i++) tone(f, .03, .007, 'sine', g * .28 + i * .04, f, .008);
+  };
+  const drone = () => [110, 116.5].forEach(f => tone(f, 9, .018, 'sine', 0, f, 3.5));
+  const eerie = [
+    () => tone(520, 3.5, .014, 'sine', 0, 370, 1.5),
+    () => [880, 932].forEach(f => tone(f, 4, .006, 'sine', 0, f, 2))
+  ];
+  cricket(); drone(); 
+  every(1900, cricket);
+  every(8000, drone);
+  every(13000, () => eerie[Math.floor(rand(0, eerie.length))]());
+}
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button');
+  if (b && b.id !== 'mute') SFX.click();
+});
+const muteBtn = $('#mute');
+muteBtn.onclick = () => {
+  muted = !muted;
+  muteBtn.textContent = muted ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  muteBtn.setAttribute('aria-pressed', muted);
+  if (out) out.gain.setTargetAtTime(muted ? 0 : VOL, ac.currentTime, .03);
+  if (track) track.muted = muted;
+};
 
 /* ---------- State and helpers ---------- */
 let gender = 'fem', left = 900, act = 0, clockId = null, gen = 0, timers = [], typing = null, lines = [], done = null, full = '', surge = null, mode = 'menu';
@@ -249,9 +308,9 @@ function nextLine() {
   typing = setInterval(() => {
     const c = full[i++];
     $('#line').textContent = full.slice(0, i);
-    if (c && c !== ' ' && ++count % 3 === 0) SFX.blip();
+    if (c && c !== ' ' && ++count % 2 === 0) SFX.blip();
     if (i >= full.length) { clearInterval(typing); typing = null; }
-  }, 32);
+  }, 75);
 }
 function advance() {
   if (dialog.hidden || !overlay.hidden) return;
@@ -309,14 +368,14 @@ function buildTiles() {
 }
 
 /* ---------- World logic ---------- */
-let found = new Set(), dog = { x: -50, wait: 8000 }, stepT = 0, heart = 0;
+let cat = { x: 402, follow: false, walk: false }, found = new Set(), dog = { x: -50, wait: 8000 }, stepT = 0, heart = 0;
 const show_ = (text, who = 'Voirs') => say([[who, text]]);
 const clue = (key, text) => () => { found.add(key); tone(600, .1); show_(text); };
 const SPOTS = {
   street: [
-    { x: 110, name: 'Mailbox', fn: clue('mail', 'A flickering mailbox. One unsigned card: "Tip: the gate code is MONTH then YEAR, two digits each."') },
-    { x: 250, name: 'Sedan trunk', fn: clue('month', 'A torn folder says: "Hovoid was founded in JUNE." June is month 06.') },
-    { x: 390, name: 'Black cat', low: true, fn() { found.add('day'); SFX.meow(); SFX.purr(); heart = 100; show_('The cat purrs. Its tag says: "Hovoid, since the year 2026." For the code, use 26.'); } },
+    { x: 110, name: 'Mailbox', fn: clue('mail', 'A flickering mailbox. One unsigned card: "Tip: the gate code is DAY then YEAR, two digits each."') },
+    { x: 250, name: 'Sedan trunk', fn: clue('month', 'A torn folder says: "Hovoid was founded on JUNE 6." The day is 06.') },
+    { x: 390, name: 'Black cat', low: true, fn() { found.add('day'); if (cat.x < 580) cat.follow = true; SFX.meow(); SFX.purr(); heart = 100; show_('The cat purrs. Its tag says: "Hovoid, since the year 2026." For the code, use 26.'); } },
     { x: 640, name: 'Bloodied snowbank', fn: clue('blood', 'The trail is fresh and leads to the gate. Dog prints circle it.') },
     { x: 720, name: 'Stone plaque', low: true, fn: clue('plaque', 'The old stone says: "EST. JUNE XXVI". That means June 2026.') },
     { x: 880, name: 'Gate keypad', fn: keypad }
@@ -336,7 +395,22 @@ const SPOTS = {
 };
 const WIDTH = { street: 920, corridor: 350, core: 260, park: 260, menu: 400, city: 900 };
 const busy = () => mode === 'menu' || mode === 'park' || !dialog.hidden || !overlay.hidden || stage.childElementCount > 0;
-const near = () => SPOTS[mode].find(s => Math.abs(s.x - P.x) < 22);
+const chats = [
+  ['Happy New Year, Agent! I heard someone saved the city tonight.', 'Happy New Year. I heard that too.'],
+  ['Hey! Come watch the fireworks with us!', 'Just for a minute. I have earned it.'],
+  ['You look tired. Long night?', 'Very long. But it ended well.'],
+  ['Did you see a black cat around? It looked like it was following you.', 'It has good taste.']
+];
+let chatN = 0;
+function passerby() {
+  const c = mode === 'city' && crowd.find(o => Math.abs(o.x - P.x) < 26);
+  return c && { name: 'Passer-by', fn() {
+    const [hello, reply] = chats[chatN++ % chats.length];
+    c.stop = true; c.v = Math.abs(c.v) * (P.x > c.x ? 1 : -1); P.dir = c.x > P.x ? 1 : -1;
+    say([['Passer-by', hello], ['Voirs', reply]], () => { c.stop = false; });
+  } };
+}
+const near = () => SPOTS[mode].find(s => Math.abs(s.x - P.x) < 22) || passerby();
 function interact() {
   const s = near();
   if (busy() || !s) return;
@@ -357,16 +431,23 @@ function update(k, now) {
     if (mode === 'street' && !P.crouch && P.x > 775 && P.x < 835) { P.x = 755; P.target = null; P.hold = 0; left = Math.max(1, left - 15); fail('Camera spotted you. Crouch through the red beam.'); }
     if (P.auto !== null && P.x >= P.auto) { P.auto = null; P.sit = true; atBench(); }
   }
-  if (mode === 'city') crowd.forEach(c => { c.x = (c.x + c.v * k + 940) % 940; });
+  if (mode === 'city') crowd.forEach(c => { if (!c.stop) c.x = (c.x + c.v * k + 940) % 940; });
   if (mode === 'street') {
+    cat.walk = false;
+    if (cat.follow) {
+      const to = Math.min(580, P.x - 24);
+      if (to > cat.x + 1) { cat.x = Math.min(to, cat.x + 1.2 * k); cat.walk = true; }
+      if (cat.x >= 580) { cat.follow = false; SFX.meow(); }
+      SPOTS.street.find(o => o.name === 'Black cat').x = cat.x - 12;
+    }
     if ((dog.wait -= 16.7 * k) < 0) {
       const sniff = Math.abs(dog.x - 620) < 2 && !dog.done;
-      if (sniff) { dog.done = true; dog.wait = 2500; SFX.bark(); $('#msg').textContent = 'A stray dog barks and sniffs at the snow near the blood trail.'; }
+      if (sniff) { dog.done = true; dog.wait = 2500; $('#msg').textContent = 'A stray dog sniffs at the snow near the blood trail.'; }
       else { dog.x += 1.5 * k; if (!dog.done && dog.x > 619) dog.x = 620; if (dog.x > 940) dog = { x: -30, wait: 9000 }; }
     }
   }
   const s = !busy() && near();
-  $('#use').textContent = s ? (s.name === 'Black cat' ? 'Pet cat' : 'Inspect') : 'Interact';
+  $('#use').textContent = s ? (s.name === 'Black cat' ? 'Pet cat' : s.name === 'Passer-by' ? 'Say hi' : 'Inspect') : 'Interact';
   $('#use').disabled = !s;
   $('#pad').hidden = mode === 'menu' || mode === 'park' || !overlay.hidden;
 }
@@ -419,9 +500,9 @@ function render(now) {
       R(wc, '#3C424D', 804, 80, 3, 76); R(wc, '#08090D', 800, 80, 14, 7); R(wc, '#E60000', 812, 82, 2, 2);
       wc.fillStyle = 'rgba(230,0,0,.22)'; wc.beginPath(); wc.moveTo(807, 87); wc.lineTo(775, 156); wc.lineTo(838, 156); wc.fill();
       R(wc, '#1D2129', 892, 100, 30, 56); R(wc, '#13161C', 874, 124, 12, 20); R(wc, '#E60000', 877, 127, 6, 3); R(wc, '#3C424D', 878, 143, 3, 13);
-      wc.drawImage(art.cat, 402, 147);
+      wc.drawImage(art.cat, cat.x | 0, 147 - (cat.walk ? (now / 120 | 0) % 2 : 0));
       wc.drawImage(art.dog[(now / 180 | 0) % 2], dog.x | 0, 148);
-      if (heart) { const y = 135 - (100 - heart) / 5; R(wc, "#E60000", 405, y, 3, 3); R(wc, '#E60000', 410, y, 3, 3); R(wc, '#E60000', 406, y + 2, 6, 2); R(wc, '#E60000', 408, y + 4, 2, 2); }
+      if (heart) { const y = 135 - (100 - heart) / 5; const hx = cat.x | 0; R(wc, '#E60000', hx + 3, y, 3, 3); R(wc, '#E60000', hx + 8, y, 3, 3); R(wc, '#E60000', hx + 4, y + 2, 6, 2); R(wc, '#E60000', hx + 6, y + 4, 2, 2); }
     }
   }
   const a = art[gender], pose = P.sit ? a.sit : P.crouch ? a.crouch : P.walk ? a.walk : a.idle;
@@ -476,7 +557,7 @@ function preload() {
     $('#pct').textContent = label; $('#num').textContent = p + '%'; $('.bar i').style.width = p + '%'; cat.style.left = `calc(${p}% - ${p * .48}px)`;
     if (p < 100) return;
     clearInterval(id);
-    stage.append(btn('TAP TO INITIALIZE', () => { initAudio(); briefing(); }));
+    stage.append(btn('TAP TO INITIALIZE', () => { initAudio(); SFX.click(); briefing(); }));
     requestAnimationFrame(frame);
   }, 140);
 }
@@ -489,20 +570,20 @@ function briefing() {
     'TALK: tap the screen to read the next line.',
     'STUCK? Press Encrypted Comms to get a hint.'
   ];
-  view(`<div class="glass brief"><h2>WELCOME, OPERATIVE</h2>${text.map(() => '<p></p>').join('')}</div>`, btn('PROCEED TO OPERATIVE PROFILE', profile));
+  view(`<div class="glass brief"><h2>WELCOME, AGENT</h2>${text.map(() => '<p></p>').join('')}</div>`, btn('PROCEED TO AGENT PROFILE', profile));
   stage.append(catWalker('roam'));
   const ps = stage.querySelectorAll('.brief p'); let i = 0, n = 0;
   clearInterval(typing);
   typing = setInterval(() => {
     if (!ps[0].isConnected || i >= text.length) { clearInterval(typing); typing = null; return; }
     ps[i].textContent = text[i].slice(0, ++n);
-    if (n % 3 === 0) SFX.blip();
+    if (n % 2 === 0) SFX.blip();
     if (n >= text[i].length) { i++; n = 0; }
-  }, 30);
+  }, 75);
 }
 function profile() {
   mode = 'menu'; clearInterval(typing); typing = null;
-  view('<h2 class="glass">Field codename: VOIRS. Managed by Hovoid. Select your operative.</h2>');
+  view('<h2 class="glass">Field codename: VOIRS. Managed by Hovoid. Select your agent.</h2>');
   const row = document.createElement('div'); row.className = 'row two';
   [['fem', 'Female Voirs'], ['male', 'Male Voirs']].forEach(([g, name]) => {
     const b = btn('', () => { gender = g; prologue(); });
@@ -532,7 +613,7 @@ function setAct(n, name, map) {
   Object.assign(P, { x: 30, dir: 1, sit: false, auto: null }); if (P.crouch) crouch();
 }
 function prologue() {
-  clearAll(); left = 900; found = new Set(); dog = { x: -50, wait: 8000 }; hud.hidden = false; setAct(1, 'Act I: Cold Street', 'street'); paint(); startClock();
+  clearAll(); left = 900; found = new Set(); cat = { x: 402, follow: false, walk: false }; SPOTS.street.find(o => o.name === 'Black cat').x = 390; dog = { x: -50, wait: 8000 }; hud.hidden = false; setAct(1, 'Act I: Cold Street', 'street'); paint(); startClock();
   say([
     ['Hovoid', 'Voirs. 23:45. There was a rogue leak. Sector 09 is under lethal lockdown.'],
     ['Hovoid', 'Purge the compromised intel and get out alive before midnight, or be erased with the facility.'],
@@ -549,7 +630,7 @@ function loading(label, next) {
   const id = setInterval(() => {
     p += 2;
     $('#pct').textContent = label; overlay.querySelector('.num').textContent = p + '%'; overlay.querySelector('.bar i').style.width = p + '%'; cat.style.left = `calc(${p}% - ${p * .48}px)`;
-    if (p % 10 === 0) SFX.blip();
+    if (p % 10 === 0) tone(330 + p * 3, .09, .025);
     if (p < 100) return;
     clearInterval(id); SFX.chime();
     overlay.hidden = true; overlay.className = ''; startClock(); next();
@@ -557,14 +638,14 @@ function loading(label, next) {
 }
 function keypad() {
   let pin = '';
-  view('<div class="glass term">ACCESS CODE = HOVOID MM/YY<br><small>The month and year Hovoid was founded</small><div class="pin" id="pin">----</div></div>');
+  view('<div class="glass term">ACCESS CODE = HOVOID DD/YY<br><small>The day and year Hovoid was founded</small><div class="pin" id="pin">----</div></div>');
   const pad = document.createElement('div'); pad.className = 'row keys';
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Enter'].forEach(k => pad.append(btn(k, () => {
     tone(500, .05);
     if (k === 'Clear') pin = '';
     else if (k === 'Enter') {
       if (pin === '0626') { return loading('OPENING THE GATE', act2); }
-      pin = ''; fail('Code rejected. Find the month and year in the street.');
+      pin = ''; fail('Code rejected. Find the day and year in the street.');
     } else if (pin.length < 4) pin += k;
     $('#pin').textContent = pin.padEnd(4, '-');
   })));
@@ -650,7 +731,7 @@ function nodes(round) {
 $('#hint').onclick = () => {
   if (!dialog.hidden) return;
   tone(1200, .1);
-  const one = !found.has('month') ? 'Hovoid: Inspect the dark car to find the month.' : !found.has('day') && !found.has('plaque') ? 'Hovoid: Crouch next to the black cat to find the year.' : 'Hovoid: Code is month (06) then year (26). Crouch past the red camera light.';
+  const one = !found.has('month') ? 'Hovoid: Inspect the dark car to find the day.' : !found.has('day') && !found.has('plaque') ? 'Hovoid: Crouch next to the black cat to find the year.' : 'Hovoid: Code is day (06) then year (26). Crouch past the red camera light.';
   $('#msg').textContent = ['', one, 'Hovoid: Go to the far right machine. Move each slider until it says aligned.', 'Hovoid: Remember which circles light up, then tap them in the same order. Press Crouch when you see POWER SURGE.'][act];
 };
 
@@ -666,7 +747,7 @@ function lose() {
 let used = 0;
 function win() {
   clearInterval(clockId); clearAll(); stopMusic(); used = 900 - left;
-  setAct(0, '', 'park'); stopMusic(); paint(); hud.hidden = true;
+  setAct(0, '', 'park'); music('park'); paint(); hud.hidden = true;
   view('<p class="glass pill">CASE CLOSED - LOCKDOWN LIFTED</p>');
   P.auto = 165;
 }
@@ -674,17 +755,21 @@ const endBtn = $('#end');
 let crowd = [], rank = 'B';
 function atBench() {
   SFX.sigh(gender);
+  later(SFX.cheer, 1800);
   later(() => { fireworks(); SFX.chime(); }, 1500);
   later(() => {
-    rank = used < 300 ? 'S' : used < 600 ? 'A' : 'B';
-    view(`<div class="glass pill reward"><h2>MISSION COMPLETE</h2><p>Scanning agent record... MATCH FOUND: Voirs.</p><p class="rank">${rank}</p><p>Rank earned. Your reward: a free New Year night in the city.</p></div>`,
+    const seen = ['mail', 'month', 'day', 'blood', 'plaque', 'a', 'b'].filter(key => found.has(key)).length;
+    // 85% missions (7 evidence + 3 tasks, needed to finish), 15% time (full up to 7:00, zero at 15:00)
+    const timePts = 15 * Math.max(0, Math.min(1, (900 - used) / 480));
+    const score = Math.round((seen + 3) * 8.5 + timePts);
+    rank = [[97, 'S+'], [93, 'S'], [88, 'A+'], [83, 'A'], [78, 'B+'], [73, 'B'], [68, 'C+'], [63, 'C'], [50, 'D'], [0, 'E']].find(([min]) => score >= min)[1];
+    view(`<div class="glass pill reward"><h2>MISSION COMPLETE</h2><p>Scanning agent record... MATCH FOUND: Voirs.</p><p class="rank">${rank}</p><p>Score: ${score}/100 · Evidence ${seen}/7 · Tasks 3/3${seen < 7 ? '. Inspect everything for a higher rank.' : '.'}</p><p>Your reward: a free New Year night in the city.</p></div>`,
       btn('Explore the City', explore));
     SFX.chime();
   }, 5000);
 }
 function explore() {
-  clearAll(); setAct(0, '', 'city'); stopMusic();
-  loops.push(setInterval(() => [523, 659, 784].forEach((f, i) => tone(f, .9, .03, 'sine', i * .3)), 3200));
+  clearAll(); setAct(0, '', 'city'); music('city');
   crowd = [...Array(16)].map((_, i) => ({ x: rand(0, 900), v: rand(.2, .6) * (i % 2 ? 1 : -1), who: i % 4 }));
   endBtn.hidden = false;
   say([
@@ -701,7 +786,7 @@ function certificate() {
   clearAll(); endBtn.hidden = true; SFX.chime();
   overlay.className = 'final'; overlay.hidden = false;
   overlay.innerHTML = `<div class="cert"><small>HOVOID INTELLIGENCE AGENCY</small><h2>CERTIFICATE OF COMPLETION</h2><p>Proudly awarded to</p><h1>AGENT VOIRS</h1><p>for lifting the lockdown of Sector 09 before midnight.</p><p>Rank ${rank}</p><p>Signed, Hovoid</p></div>
-  <h1 class="wish">Happy New Year, Voirs!</h1><p>With love, Hovoid.</p><p class="glass pill">Completion time: ${Math.floor(used / 60)}m ${used % 60}s</p>`;
+  <h1 class="wish">Happy New Year, Voirs!</h1><p>With love, Hovoid.</p><p class="glass pill">Rank: ${rank} · Completion time: ${Math.floor(used / 60)}m ${used % 60}s</p>`;
   overlay.append(btn('Replay Mission', () => { stopFireworks(); stopMusic(); overlay.hidden = true; hud.hidden = true; clearAll(); profile(); }));
 }
 
